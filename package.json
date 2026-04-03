@@ -1,0 +1,39 @@
+{
+  "name": "spinnerverb",
+  "version": "1.0.0",
+  "description": "Interactive TUI to customize Claude Code spinner verbs",
+  "bin": {
+    "spinnerverb": "./index.mjs"
+  },
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ideademic/spinnerverb.git"
+  },
+  "author": "Ideademic",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "spinner",
+    "spinner-verbs",
+    "customization",
+    "tui",
+    "cli",
+    "anthropic",
+    "settings"
+  ],
+  "files": [
+    "index.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ink": "^5.1.0",
+    "ink-text-input": "^6.0.0",
+    "react": "^18.3.1"
+  }
+}
