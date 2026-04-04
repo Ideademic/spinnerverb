@@ -14,23 +14,6 @@ const LOCAL_SETTINGS_LOCAL = path.join(
   "settings.local.json"
 );
 
-const DEFAULT_VERBS = [
-  "Thinking",
-  "Reasoning",
-  "Considering",
-  "Analyzing",
-  "Synthesizing",
-  "Evaluating",
-  "Processing",
-  "Computing",
-  "Reflecting",
-  "Examining",
-  "Contemplating",
-  "Deliberating",
-  "Pondering",
-  "Working",
-];
-
 function readSettings(filePath) {
   try {
     return JSON.parse(fs.readFileSync(filePath, "utf8"));
@@ -45,61 +28,30 @@ function writeSettings(filePath, settings) {
   fs.writeFileSync(filePath, JSON.stringify(settings, null, 2) + "\n");
 }
 
-function getSpinnerVerbs(settings) {
-  return settings.spinnerVerbs || null;
-}
+const e = React.createElement;
 
-// ── Screens ──
-
-const SCREEN = {
-  SCOPE: "scope",
-  MAIN: "main",
-  ADD: "add",
-  CONFIRM_DELETE: "confirm_delete",
-  CONFIRM_CLEAR: "confirm_clear",
-};
-
-function Header({ scope, filePath }) {
-  return React.createElement(
-    Box,
-    { flexDirection: "column", marginBottom: 1 },
-    React.createElement(
-      Text,
-      { bold: true, color: "cyan" },
-      "\u2588\u2588\u2588 spinnerverb"
-    ),
-    React.createElement(
-      Text,
-      { dimColor: true },
-      `Scope: ${scope === "global" ? "Global (~/.claude)" : "Project (./.claude)"}  \u2502  ${filePath}`
-    )
-  );
-}
+// ── Scope Picker ──
 
 function ScopeScreen() {
   const { exit } = useApp();
   const [selected, setSelected] = useState(0);
 
-  const globalExists = fs.existsSync(GLOBAL_SETTINGS);
-  const localExists = fs.existsSync(LOCAL_SETTINGS);
-  const localLocalExists = fs.existsSync(LOCAL_SETTINGS_LOCAL);
-
   const options = [
     {
       label: "Global",
-      desc: `~/.claude/settings.json ${globalExists ? "(exists)" : "(will create)"}`,
+      desc: `~/.claude/settings.json ${fs.existsSync(GLOBAL_SETTINGS) ? "(exists)" : "(will create)"}`,
       value: "global",
       file: GLOBAL_SETTINGS,
     },
     {
       label: "Project",
-      desc: `.claude/settings.json ${localExists ? "(exists)" : "(will create)"}`,
+      desc: `.claude/settings.json ${fs.existsSync(LOCAL_SETTINGS) ? "(exists)" : "(will create)"}`,
       value: "local",
       file: LOCAL_SETTINGS,
     },
     {
       label: "Project (local)",
-      desc: `.claude/settings.local.json ${localLocalExists ? "(exists)" : "(will create)"}`,
+      desc: `.claude/settings.local.json ${fs.existsSync(LOCAL_SETTINGS_LOCAL) ? "(exists)" : "(will create)"}`,
       value: "local-local",
       file: LOCAL_SETTINGS_LOCAL,
     },
@@ -112,47 +64,36 @@ function ScopeScreen() {
       setSelected((s) => (s + 1) % options.length);
     if (key.return) {
       const opt = options[selected];
-      renderApp(opt.value, opt.file);
+      startMainApp(opt.value, opt.file);
     }
     if (input === "q" || key.escape) exit();
   });
 
-  return React.createElement(
+  return e(
     Box,
     { flexDirection: "column" },
-    React.createElement(
+    e(
       Box,
       { marginBottom: 1, flexDirection: "column" },
-      React.createElement(
-        Text,
-        { bold: true, color: "cyan" },
-        "\u2588\u2588\u2588 spinnerverb"
-      ),
-      React.createElement(
-        Text,
-        { dimColor: true },
-        "Choose which settings file to edit"
-      )
+      e(Text, { bold: true, color: "cyan" }, "\u2588\u2588\u2588 spinnerverb"),
+      e(Text, { dimColor: true }, "Choose which settings file to edit")
     ),
     ...options.map((opt, i) =>
-      React.createElement(
+      e(
         Box,
         { key: opt.value },
-        React.createElement(
+        e(
           Text,
-          {
-            color: i === selected ? "cyan" : undefined,
-            bold: i === selected,
-          },
+          { color: i === selected ? "cyan" : undefined, bold: i === selected },
           `${i === selected ? "\u25b6 " : "  "}${opt.label}`
         ),
-        React.createElement(Text, { dimColor: true }, `  ${opt.desc}`)
+        e(Text, { dimColor: true }, `  ${opt.desc}`)
       )
     ),
-    React.createElement(
+    e(
       Box,
       { marginTop: 1 },
-      React.createElement(
+      e(
         Text,
         { dimColor: true },
         "\u2191\u2193/jk navigate  enter select  q quit"
@@ -161,10 +102,17 @@ function ScopeScreen() {
   );
 }
 
+// ── Main Editor ──
+
+const SCREEN_MAIN = "main";
+const SCREEN_ADD = "add";
+const SCREEN_CONFIRM_DELETE = "confirm_delete";
+const SCREEN_CONFIRM_CLEAR = "confirm_clear";
+
 function MainApp({ scope, filePath }) {
   const { exit } = useApp();
   const [settings, setSettings] = useState(() => readSettings(filePath));
-  const [screen, setScreen] = useState(SCREEN.MAIN);
+  const [screen, setScreen] = useState(SCREEN_MAIN);
   const [cursor, setCursor] = useState(0);
   const [newVerb, setNewVerb] = useState("");
   const [deleteIdx, setDeleteIdx] = useState(-1);
@@ -172,7 +120,7 @@ function MainApp({ scope, filePath }) {
   const [editIdx, setEditIdx] = useState(-1);
   const [editValue, setEditValue] = useState("");
 
-  const sv = getSpinnerVerbs(settings);
+  const sv = settings.spinnerVerbs || null;
   const mode = sv?.mode || "append";
   const verbs = sv?.verbs || [];
 
@@ -180,12 +128,11 @@ function MainApp({ scope, filePath }) {
     setSettings(newSettings);
     writeSettings(filePath, newSettings);
     setSaved(true);
-    setTimeout(() => setSaved(false), 1500);
   }
 
   function updateSpinnerVerbs(newMode, newVerbs) {
     const updated = { ...settings };
-    if (newVerbs.length === 0) {
+    if (newVerbs.length === 0 && newMode === "append") {
       delete updated.spinnerVerbs;
     } else {
       updated.spinnerVerbs = { mode: newMode, verbs: newVerbs };
@@ -193,190 +140,132 @@ function MainApp({ scope, filePath }) {
     persist(updated);
   }
 
-  function toggleMode() {
-    const newMode = mode === "append" ? "replace" : "append";
-    updateSpinnerVerbs(newMode, verbs);
-  }
+  // Clear saved indicator after delay
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 1500);
+    return () => clearTimeout(t);
+  }, [saved]);
 
-  // ── Main screen ──
-  if (screen === SCREEN.MAIN) {
-    const menuItems = [
-      { type: "toggle", label: `Mode: ${mode}` },
-      { type: "separator" },
-      ...verbs.map((v, i) => ({ type: "verb", label: v, index: i })),
-      { type: "separator" },
-      { type: "add", label: "+ Add verb" },
-      { type: "clear", label: "Clear all verbs" },
-    ];
+  // Clamp cursor when items change
+  const itemCount = getItems(mode, verbs).length;
+  useEffect(() => {
+    if (cursor >= itemCount) setCursor(Math.max(0, itemCount - 1));
+  }, [itemCount]);
 
-    // Filter separators for cleanliness if no verbs
-    const items =
-      verbs.length === 0
-        ? menuItems.filter(
-            (m) => m.type !== "separator" && m.type !== "clear"
-          )
-        : menuItems;
+  // Single useInput for all screens
+  useInput(
+    (input, key) => {
+      if (screen === SCREEN_MAIN) {
+        const items = getItems(mode, verbs);
+        if (key.upArrow || input === "k") {
+          setCursor((c) => {
+            let next = (c - 1 + items.length) % items.length;
+            while (items[next]?.type === "separator")
+              next = (next - 1 + items.length) % items.length;
+            return next;
+          });
+        }
+        if (key.downArrow || input === "j") {
+          setCursor((c) => {
+            let next = (c + 1) % items.length;
+            while (items[next]?.type === "separator")
+              next = (next + 1) % items.length;
+            return next;
+          });
+        }
+        if (key.return || input === " ") {
+          const item = items[cursor];
+          if (!item) return;
+          if (item.type === "toggle") {
+            const newMode = mode === "append" ? "replace" : "append";
+            updateSpinnerVerbs(newMode, verbs);
+          }
+          if (item.type === "add") {
+            setNewVerb("");
+            setEditIdx(-1);
+            setScreen(SCREEN_ADD);
+          }
+          if (item.type === "clear") setScreen(SCREEN_CONFIRM_CLEAR);
+          if (item.type === "verb") {
+            setEditIdx(item.index);
+            setEditValue(item.label);
+            setScreen(SCREEN_ADD);
+          }
+        }
+        if (input === "d" || key.delete) {
+          const item = items[cursor];
+          if (item?.type === "verb") {
+            setDeleteIdx(item.index);
+            setScreen(SCREEN_CONFIRM_DELETE);
+          }
+        }
+        if (input === "q" || key.escape) exit();
+        return;
+      }
 
-    useInput((input, key) => {
-      if (screen !== SCREEN.MAIN) return;
-      if (key.upArrow || input === "k")
-        setCursor((c) => {
-          let next = (c - 1 + items.length) % items.length;
-          while (items[next].type === "separator")
-            next = (next - 1 + items.length) % items.length;
-          return next;
-        });
-      if (key.downArrow || input === "j")
-        setCursor((c) => {
-          let next = (c + 1) % items.length;
-          while (items[next].type === "separator")
-            next = (next + 1) % items.length;
-          return next;
-        });
-      if (key.return || input === " ") {
-        const item = items[cursor];
-        if (item.type === "toggle") toggleMode();
-        if (item.type === "add") {
+      if (screen === SCREEN_ADD) {
+        if (key.escape) {
+          setEditIdx(-1);
+          setEditValue("");
           setNewVerb("");
-          setScreen(SCREEN.ADD);
+          setScreen(SCREEN_MAIN);
         }
-        if (item.type === "clear") setScreen(SCREEN.CONFIRM_CLEAR);
-        if (item.type === "verb") {
-          setEditIdx(item.index);
-          setEditValue(item.label);
-          setScreen(SCREEN.ADD);
-        }
+        return;
       }
-      if (input === "d" || key.delete) {
-        const item = items[cursor];
-        if (item.type === "verb") {
-          setDeleteIdx(item.index);
-          setScreen(SCREEN.CONFIRM_DELETE);
+
+      if (screen === SCREEN_CONFIRM_DELETE) {
+        if (input === "y" || input === "Y") {
+          const newVerbs = verbs.filter((_, i) => i !== deleteIdx);
+          updateSpinnerVerbs(mode, newVerbs);
+          setScreen(SCREEN_MAIN);
         }
+        if (input === "n" || input === "N" || key.escape)
+          setScreen(SCREEN_MAIN);
+        return;
       }
-      if (input === "q" || key.escape) exit();
-    });
 
-    // Clamp cursor
-    useEffect(() => {
-      if (cursor >= items.length) setCursor(Math.max(0, items.length - 1));
-      if (items[cursor]?.type === "separator")
-        setCursor((c) => Math.min(c + 1, items.length - 1));
-    }, [items.length]);
+      if (screen === SCREEN_CONFIRM_CLEAR) {
+        if (input === "y" || input === "Y") {
+          updateSpinnerVerbs(mode, []);
+          setCursor(0);
+          setScreen(SCREEN_MAIN);
+        }
+        if (input === "n" || input === "N" || key.escape)
+          setScreen(SCREEN_MAIN);
+        return;
+      }
+    },
+    { isActive: screen !== SCREEN_ADD || true }
+  );
 
-    return React.createElement(
-      Box,
-      { flexDirection: "column" },
-      React.createElement(Header, { scope, filePath }),
+  // Header
+  const scopeLabel =
+    scope === "global" ? "Global (~/.claude)" : "Project (./.claude)";
+  const header = e(
+    Box,
+    { flexDirection: "column", marginBottom: 1 },
+    e(Text, { bold: true, color: "cyan" }, "\u2588\u2588\u2588 spinnerverb"),
+    e(Text, { dimColor: true }, `Scope: ${scopeLabel}  \u2502  ${filePath}`)
+  );
 
-      // Mode info box
-      React.createElement(
-        Box,
-        {
-          borderStyle: "round",
-          borderColor: mode === "replace" ? "yellow" : "green",
-          paddingX: 1,
-          marginBottom: 1,
-        },
-        React.createElement(
-          Text,
-          null,
-          mode === "append"
-            ? React.createElement(
-                React.Fragment,
-                null,
-                React.createElement(
-                  Text,
-                  { color: "green", bold: true },
-                  "APPEND"
-                ),
-                React.createElement(
-                  Text,
-                  null,
-                  ` \u2014 your verbs are added alongside the ${DEFAULT_VERBS.length} defaults`
-                )
-              )
-            : React.createElement(
-                React.Fragment,
-                null,
-                React.createElement(
-                  Text,
-                  { color: "yellow", bold: true },
-                  "REPLACE"
-                ),
-                React.createElement(
-                  Text,
-                  null,
-                  " \u2014 only your verbs are used, defaults are hidden"
-                )
-              )
-        )
-      ),
-
-      // Menu items
-      ...items.map((item, i) => {
-        if (item.type === "separator")
-          return React.createElement(
-            Text,
-            { key: `sep-${i}`, dimColor: true },
-            "  \u2500\u2500\u2500"
-          );
-        const sel = i === cursor;
-        const pointer = sel ? "\u25b6 " : "  ";
-        let color = undefined;
-        if (item.type === "add") color = "green";
-        if (item.type === "clear") color = "red";
-        if (item.type === "toggle") color = "cyan";
-        return React.createElement(
-          Text,
-          { key: `item-${i}`, bold: sel, color: sel ? color || "cyan" : color },
-          `${pointer}${item.label}`
-        );
-      }),
-
-      // Footer
-      React.createElement(
-        Box,
-        { marginTop: 1, flexDirection: "column" },
-        saved
-          ? React.createElement(Text, { color: "green" }, "\u2713 Saved!")
-          : null,
-        React.createElement(
-          Text,
-          { dimColor: true },
-          "\u2191\u2193/jk navigate  enter select/edit  d delete  q quit"
-        )
-      )
-    );
-  }
-
-  // ── Add / Edit screen ──
-  if (screen === SCREEN.ADD) {
+  // ── Render: Add / Edit ──
+  if (screen === SCREEN_ADD) {
     const isEdit = editIdx >= 0;
-
-    useInput((input, key) => {
-      if (screen !== SCREEN.ADD) return;
-      if (key.escape) {
-        setEditIdx(-1);
-        setEditValue("");
-        setScreen(SCREEN.MAIN);
-      }
-    });
-
-    return React.createElement(
+    return e(
       Box,
       { flexDirection: "column" },
-      React.createElement(Header, { scope, filePath }),
-      React.createElement(
+      header,
+      e(
         Text,
         { bold: true },
         isEdit ? `Edit verb (was "${verbs[editIdx]}"):` : "Enter new verb:"
       ),
-      React.createElement(
+      e(
         Box,
         null,
-        React.createElement(Text, null, "> "),
-        React.createElement(TextInput, {
+        e(Text, null, "> "),
+        e(TextInput, {
           value: isEdit ? editValue : newVerb,
           onChange: isEdit ? setEditValue : setNewVerb,
           onSubmit: (val) => {
@@ -393,35 +282,25 @@ function MainApp({ scope, filePath }) {
             setEditIdx(-1);
             setEditValue("");
             setNewVerb("");
-            setScreen(SCREEN.MAIN);
+            setScreen(SCREEN_MAIN);
           },
         })
       ),
-      React.createElement(
-        Text,
-        { dimColor: true, marginTop: 1 },
-        "enter confirm  esc cancel"
+      e(
+        Box,
+        { marginTop: 1 },
+        e(Text, { dimColor: true }, "enter confirm  esc cancel")
       )
     );
   }
 
-  // ── Confirm delete ──
-  if (screen === SCREEN.CONFIRM_DELETE) {
-    useInput((input, key) => {
-      if (screen !== SCREEN.CONFIRM_DELETE) return;
-      if (input === "y" || input === "Y") {
-        const newVerbs = verbs.filter((_, i) => i !== deleteIdx);
-        updateSpinnerVerbs(mode, newVerbs);
-        setScreen(SCREEN.MAIN);
-      }
-      if (input === "n" || input === "N" || key.escape) setScreen(SCREEN.MAIN);
-    });
-
-    return React.createElement(
+  // ── Render: Confirm delete ──
+  if (screen === SCREEN_CONFIRM_DELETE) {
+    return e(
       Box,
       { flexDirection: "column" },
-      React.createElement(Header, { scope, filePath }),
-      React.createElement(
+      header,
+      e(
         Text,
         { color: "yellow" },
         `Delete "${verbs[deleteIdx]}"? (y/n)`
@@ -429,23 +308,13 @@ function MainApp({ scope, filePath }) {
     );
   }
 
-  // ── Confirm clear ──
-  if (screen === SCREEN.CONFIRM_CLEAR) {
-    useInput((input, key) => {
-      if (screen !== SCREEN.CONFIRM_CLEAR) return;
-      if (input === "y" || input === "Y") {
-        updateSpinnerVerbs(mode, []);
-        setCursor(0);
-        setScreen(SCREEN.MAIN);
-      }
-      if (input === "n" || input === "N" || key.escape) setScreen(SCREEN.MAIN);
-    });
-
-    return React.createElement(
+  // ── Render: Confirm clear ──
+  if (screen === SCREEN_CONFIRM_CLEAR) {
+    return e(
       Box,
       { flexDirection: "column" },
-      React.createElement(Header, { scope, filePath }),
-      React.createElement(
+      header,
+      e(
         Text,
         { color: "red" },
         `Remove all ${verbs.length} custom verbs? (y/n)`
@@ -453,19 +322,102 @@ function MainApp({ scope, filePath }) {
     );
   }
 
-  return null;
+  // ── Render: Main ──
+  const items = getItems(mode, verbs);
+
+  return e(
+    Box,
+    { flexDirection: "column" },
+    header,
+
+    // Mode info box
+    e(
+      Box,
+      {
+        borderStyle: "round",
+        borderColor: mode === "replace" ? "yellow" : "green",
+        paddingX: 1,
+        marginBottom: 1,
+      },
+      mode === "append"
+        ? e(
+            Text,
+            null,
+            e(Text, { color: "green", bold: true }, "APPEND"),
+            e(
+              Text,
+              null,
+              " \u2014 your verbs are added alongside the defaults"
+            )
+          )
+        : e(
+            Text,
+            null,
+            e(Text, { color: "yellow", bold: true }, "REPLACE"),
+            e(
+              Text,
+              null,
+              " \u2014 only your verbs are used, defaults are hidden"
+            )
+          )
+    ),
+
+    // Menu items
+    ...items.map((item, i) => {
+      if (item.type === "separator")
+        return e(Text, { key: `sep-${i}`, dimColor: true }, "  \u2500\u2500\u2500");
+      const sel = i === cursor;
+      const pointer = sel ? "\u25b6 " : "  ";
+      let color = undefined;
+      if (item.type === "add") color = "green";
+      if (item.type === "clear") color = "red";
+      if (item.type === "toggle") color = "cyan";
+      return e(
+        Text,
+        { key: `item-${i}`, bold: sel, color: sel ? color || "cyan" : color },
+        `${pointer}${item.label}`
+      );
+    }),
+
+    // Footer
+    e(
+      Box,
+      { marginTop: 1, flexDirection: "column" },
+      saved ? e(Text, { color: "green" }, "\u2713 Saved!") : null,
+      e(
+        Text,
+        { dimColor: true },
+        "\u2191\u2193/jk navigate  enter select/edit  d delete  q quit"
+      )
+    )
+  );
+}
+
+function getItems(mode, verbs) {
+  const menuItems = [
+    { type: "toggle", label: `Mode: ${mode}` },
+    { type: "separator" },
+    ...verbs.map((v, i) => ({ type: "verb", label: v, index: i })),
+    { type: "separator" },
+    { type: "add", label: "+ Add verb" },
+    { type: "clear", label: "Clear all verbs" },
+  ];
+
+  if (verbs.length === 0) {
+    return menuItems.filter(
+      (m) => m.type !== "separator" && m.type !== "clear"
+    );
+  }
+  return menuItems;
 }
 
 // ── Entrypoint ──
 
 let activeInstance = null;
 
-function renderApp(scope, filePath) {
+function startMainApp(scope, filePath) {
   if (activeInstance) activeInstance.unmount();
-  activeInstance = render(
-    React.createElement(MainApp, { scope, filePath })
-  );
+  activeInstance = render(e(MainApp, { scope, filePath }));
 }
 
-// Start with scope picker
-activeInstance = render(React.createElement(ScopeScreen));
+activeInstance = render(e(ScopeScreen));

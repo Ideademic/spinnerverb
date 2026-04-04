@@ -1,6 +1,6 @@
 {
   "name": "spinnerverb",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Interactive TUI to customize Claude Code spinner verbs",
   "bin": {
     "spinnerverb": "./index.mjs"
